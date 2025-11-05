@@ -1,0 +1,63 @@
+// En esta parte defino mis límites, máximos y mínimos
+var LIMITE_ALTO = 25; 
+var LIMITE_BAJO = 0.5;  
+
+// Defino valores de histéresis, quiere decir que será hasta donde tiene permitida la alarma fluctuar sin enviar un spam de alarmas
+var BANDA_NORMAL_ALTA = 24; 
+var BANDA_NORMAL_BAJA = 1; 
+
+// obtengo el valor actual de la sección "parameter name"", para no jalar toda la ruta
+var valorActual = parametro; 
+
+// ruta de donde estan mis banderas, deben de estar en la misma carpeta que mi script
+var RUTA_FLAG_ALTA = "ns=1;s=AGENT.OBJECTS.Nodos_Ejemplos.Blistera_CorrienteL1.ScriptAlarma.Flag_Alarma_Alta";
+var RUTA_FLAG_BAJA = "ns=1;s=AGENT.OBJECTS.Nodos_Ejemplos.Blistera_CorrienteL1.ScriptAlarma.Flag_Alarma_Baja";
+
+// leo las banderas, las inicializo en null acá, para evitar que vengan corruptas, luego les asignaré un valor dependiendo del estado
+var flagAlta = null;
+var flagBaja = null;
+try {
+    flagAlta = new UaNode(RUTA_FLAG_ALTA).value;
+    flagBaja = new UaNode(RUTA_FLAG_BAJA).value;
+} catch (e) {
+    // este catch es solo para recibir la excepción y que el programa no crashee, usado para pruebas
+}
+
+// variables para enviar mensaje, se inicializan vacias pq acá se sobreescribirá segun sea alerta alta o baja
+var msgText = ""; 
+var enviarMensaje = false;
+
+// Comprueba que los flags se hayan leído correctamente
+if (flagAlta != null && flagBaja != null) {
+//Ciclo If, que me valida la condición en la que está la variable, y si supera uno u otro límite
+    if (valorActual > LIMITE_ALTO && flagAlta == false) {
+        // CONDICIÓN ALTA
+        msgText = "ALARMA ALTA: Corriente Blistera L1 superó los: " + LIMITE_ALTO + "A. Valor actual: " + valorActual+ "A";
+        enviarMensaje = true;
+        // CORRECCIÓN AQUÍ, valido que ya hay una alarma, y cambio el estado de la bandera, para que hasta que supere el valor de corrección, no spamee más mensajes
+        //Si en dado caso, detecta un valor 26.2 y posterior un 26.7, no enviará dos alarmas, sino que una sola, sin entonces saturar
+        new UaNode(RUTA_FLAG_ALTA).value = true;
+        new UaNode(RUTA_FLAG_BAJA).value = false;
+
+    } else if (valorActual < LIMITE_BAJO && flagBaja == false) {
+        // CONDICIÓN BAJA
+        msgText = "ALARMA BAJA: Corriente Blistera L1 cayó por debajo de: " + LIMITE_BAJO + "A. Valor actual: " + valorActual+ "A";
+        enviarMensaje = true;
+        // CORRECCIÓN AQUÍ
+        new UaNode(RUTA_FLAG_BAJA).value = true;
+        new UaNode(RUTA_FLAG_ALTA).value = false;
+
+    } else if (valorActual <= BANDA_NORMAL_ALTA && valorActual >= BANDA_NORMAL_BAJA) {
+        // Reseteo, para que cuando baje de cierto umbral, la alarma se resetee y entonces sí pueda volver a detectar y mandar un aviso
+        // CORRECCIÓN AQUÍ
+        new UaNode(RUTA_FLAG_ALTA).value = false;
+        new UaNode(RUTA_FLAG_BAJA).value = false;
+    }
+}
+
+// 7. Envía el mensaje, utilizo una solicitud HTTP, sustituyendo los datos de mi bot (Token), y del chat ID de mi grupo, en donde estará agregado el bot.
+if (enviarMensaje) {
+    var msgTextEnc = encodeURIComponent(msgText);
+    var http = new HTTPClient();
+    http.get("https://api.telegram.org/bot[mi_token]/sendMessage?chat_id=[mi_chat_id]&parse_mode=Markdown&text=" + msgTextEnc);
+}
